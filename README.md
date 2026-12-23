@@ -22,8 +22,21 @@ server still appears under **Not registered** as long as it runs from a git chec
 
 ## Install
 
-There is no prebuilt download yet, so build it yourself. You need macOS 15 or later and
-Xcode 26 or later. There are no third-party dependencies.
+You need macOS 15 or later. Download `Quayside.zip` from the
+[latest release](https://github.com/Fabian-Kleine/quayside/releases/latest), unzip it and move
+Quayside to your Applications folder. It runs on Apple silicon and Intel, but has not been
+tested on an Intel Mac.
+
+The app is not notarized, so macOS will probably block the first launch. If it does, run this
+once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Quayside.app
+```
+
+### Build it yourself
+
+This needs Xcode 26 or later. There are no third-party dependencies.
 
 ```sh
 git clone https://github.com/Fabian-Kleine/quayside.git
@@ -154,5 +167,12 @@ still say so.
 ```sh
 scripts/build-app.sh            # builds build/Quayside.app
 scripts/build-app.sh --install  # also copies it to /Applications
+scripts/build-app.sh --zip      # also packs build/Quayside.zip for a release
 swift test
 ```
+
+The app is built for Apple silicon and Intel, without local paths from the Mac that built it.
+
+## License
+
+[MIT](LICENSE)
