@@ -7,6 +7,14 @@ struct ServersView: View {
 
     @State private var pendingKill: DetectedServer?
 
+    private static let watchedPorts = "\(WebServerWatcher.ports.lowerBound)–\(WebServerWatcher.ports.upperBound)"
+
+    private var detectedDetail: String {
+        model.isWatching
+            ? "Web servers on ports \(Self.watchedPorts), and servers running from a git checkout, that no agent has announced."
+            : "Servers running from a git checkout that no agent has announced."
+    }
+
     private var projects: [(name: String, rows: [ServerRow])] {
         Dictionary(grouping: model.servers, by: \.project)
             .map { ($0.key, $0.value) }
@@ -14,6 +22,7 @@ struct ServersView: View {
     }
 
     var body: some View {
+        @Bindable var model = model
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let problem = model.registryProblem { ProblemBanner(text: problem) }
@@ -25,7 +34,7 @@ struct ServersView: View {
                     }
                 }
                 if !model.detected.isEmpty {
-                    SectionHeading(title: "Not registered", detail: "Servers running from a git checkout that no agent has announced.")
+                    SectionHeading(title: "Not registered", detail: detectedDetail)
                     ForEach(model.detected) { server in
                         Divider()
                         DetectedRowView(server: server) { pendingKill = server }
@@ -40,15 +49,20 @@ struct ServersView: View {
                 ContentUnavailableView {
                     Label("No servers yet", systemImage: "network")
                 } description: {
-                    Text("Connect your coding agents and the web servers they start will show up here.")
+                    Text(model.isWatching
+                        ? "Watching ports \(Self.watchedPorts). Web servers show up here as soon as they start."
+                        : "Connect your coding agents and the web servers they start will show up here. Or turn on watch mode to list any web server on ports \(Self.watchedPorts).")
                 } actions: {
                     Button("Connect agents", action: showAgents)
+                    if !model.isWatching { Button("Turn on watch mode") { model.isWatching = true } }
                 }
             }
         }
         .navigationTitle("Servers")
         .navigationSubtitle(model.runningCount == 0 ? "None running" : "\(model.runningCount) running")
         .toolbar {
+            Toggle(isOn: $model.isWatching) { Label("Watch mode", systemImage: "eye") }
+                .help("Watch mode: list every web server on ports \(Self.watchedPorts), even ones no agent registered")
             if !model.stoppedPorts.isEmpty {
                 Button("Clear stopped") { model.remove(ports: model.stoppedPorts) }
                     .help("Remove servers that are no longer running from the list")
@@ -61,7 +75,7 @@ struct ServersView: View {
         ) { server in
             Button("Kill", role: .destructive) { model.kill(server) }
         } message: { server in
-            Text("Process \(String(server.listener.process.pid)) is running in \((server.listener.directory ?? "").abbreviatingHome). Unsaved work in it is lost.")
+            Text("Process \(String(server.listener.process.pid)) is running in \((server.listener.directory ?? "an unknown folder").abbreviatingHome). Unsaved work in it is lost.")
         }
     }
 }
@@ -177,15 +191,15 @@ private struct DetectedRowView: View {
             PortNumber(port: server.listener.port)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
-                    Text(server.git.repository).font(.title3.weight(.medium)).lineLimit(1)
+                    Text(server.name).font(.title3.weight(.medium)).lineLimit(1)
                     Text(server.listener.name).foregroundStyle(.secondary)
                 }
-                BranchLine(git: server.git, path: server.listener.directory ?? server.git.root)
+                BranchLine(git: server.git, path: server.listener.directory ?? server.listener.executable)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                if let url = URL(string: "http://localhost:\(server.listener.port)") {
-                    Button("Open") { openURL(url) }
+                if let url = server.url {
+                    Button("Open") { openURL(url) }.help(url.absoluteString)
                 }
                 ActionButton(title: "Kill", role: .destructive, isBusy: model.busy.contains(server.id), action: kill)
             }
