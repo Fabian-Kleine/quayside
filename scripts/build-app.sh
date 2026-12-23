@@ -4,8 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+minimum_macos=15.0
+sdk="$(xcrun --sdk macosx --show-sdk-version)"
 archs=(--arch arm64 --arch x86_64)
-swift build -c release "${archs[@]}"
+# SwiftPM records the minimum macOS version as the SDK version. macOS then treats the app as built
+# for that release and turns Liquid Glass off, so tell the linker which SDK is really used.
+swift build -c release "${archs[@]}" \
+  -Xlinker -platform_version -Xlinker macos -Xlinker "$minimum_macos" -Xlinker "$sdk"
 bin="$(swift build -c release "${archs[@]}" --show-bin-path)"
 app="build/Quayside.app"
 rm -rf "$app"
@@ -17,6 +22,8 @@ for binary in "$app/Contents/MacOS/"*; do
   strip -S "$binary"
   for arch in arm64 x86_64; do
     lipo "$binary" -verify_arch "$arch" || { echo "$binary is not built for $arch"; exit 1; }
+    vtool -arch "$arch" -show-build "$binary" | grep -qE "^ *sdk ${sdk//./\\.}\$" \
+      || { echo "$binary is not marked as built with the macOS $sdk SDK"; exit 1; }
   done
   if LC_ALL=C grep -aqF -e "$HOME/" -e "$PWD/" "$binary"; then
     echo "$binary still contains local paths"
@@ -25,7 +32,7 @@ for binary in "$app/Contents/MacOS/"*; do
 done
 # Assets.car carries the layered icon for macOS 26 and later, AppIcon.icns the flat one for macOS 15.
 xcrun actool "$PWD/assets/AppIcon.icon" --compile "$PWD/$app/Contents/Resources" --app-icon AppIcon \
-  --platform macosx --minimum-deployment-target 15.0 --output-partial-info-plist build/icon.plist \
+  --platform macosx --minimum-deployment-target "$minimum_macos" --output-partial-info-plist build/icon.plist \
   --errors --warnings > build/actool.log || { cat build/actool.log; exit 1; }
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

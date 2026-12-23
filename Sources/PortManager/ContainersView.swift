@@ -48,7 +48,8 @@ struct ContainersView: View {
         .navigationTitle("Containers")
         .navigationSubtitle(running == 0 ? "None running" : "\(running) running")
         .toolbar {
-            Toggle("Show stopped", isOn: $showStopped).toggleStyle(.checkbox).padding(.horizontal, 8)
+            Toggle("Show stopped", isOn: $showStopped)
+                .help("Also list containers that are not running")
         }
         .task {
             while !Task.isCancelled {
@@ -102,10 +103,12 @@ private struct ColimaRowView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
-            if profile.isRunning {
-                ActionButton(title: "Stop", isBusy: isBusy, action: stop)
-            } else {
-                ActionButton(title: "Start", isBusy: isBusy) { model.setColima(profile, running: true) }
+            RowActions {
+                if profile.isRunning {
+                    ActionButton(title: "Stop", isBusy: isBusy, action: stop)
+                } else {
+                    ActionButton(title: "Start", isBusy: isBusy) { model.setColima(profile, running: true) }
+                }
             }
         }
         .padding(.vertical, 14)
@@ -141,23 +144,19 @@ private struct ContainerRowView: View {
                 }
                 .font(.callout).monospacedDigit().foregroundStyle(.secondary).fixedSize()
             }
-            HStack(spacing: 8) {
+            RowActions {
                 Button("Logs", action: showLogs)
                 if container.isRunning {
                     ActionButton(title: "Stop", role: .destructive, isBusy: isBusy) { model.perform(.stop, on: container) }
                 } else {
                     ActionButton(title: "Start", isBusy: isBusy) { model.perform(.start, on: container) }
                 }
-                Menu {
+                MoreMenu {
                     if container.isRunning { Button("Restart") { model.perform(.restart, on: container) }.disabled(isBusy) }
                     Button("Copy container ID") { Pasteboard.copy(container.id) }
                     Button("Copy name") { Pasteboard.copy(container.name) }
-                } label: {
-                    Image(systemName: "ellipsis").accessibilityLabel("More actions")
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
-            .fixedSize()
         }
         .padding(.vertical, 14)
     }
@@ -195,8 +194,10 @@ private struct LogsView: View {
                     Text("Last 500 lines").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Copy") { Pasteboard.copy(text ?? "") }.disabled(text?.isEmpty ?? true)
-                Button("Reload") { Task { await load() } }
+                RowActions {
+                    Button("Copy") { Pasteboard.copy(text ?? "") }.disabled(text?.isEmpty ?? true)
+                    Button("Reload") { Task { await load() } }
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(16)

@@ -22,7 +22,7 @@ server still appears under **Not registered** as long as it runs from a git chec
 
 ## Install
 
-You need macOS 15 or later. Download `Quayside.zip` from the
+You need macOS 15 or later; on macOS 26 and later the app uses Liquid Glass. Download `Quayside.zip` from the
 [latest release](https://github.com/Fabian-Kleine/quayside/releases/latest), unzip it and move
 Quayside to your Applications folder. It runs on Apple silicon and Intel, but has not been
 tested on an Intel Mac.

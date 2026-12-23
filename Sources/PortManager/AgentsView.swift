@@ -57,6 +57,7 @@ private struct Snippet: View {
                 Pasteboard.copy(code)
                 copied = true
             }
+            .glassButtons()
             .task(id: copied) {
                 guard copied else { return }
                 try? await Task.sleep(for: .seconds(1.5))
@@ -64,7 +65,7 @@ private struct Snippet: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
     }
 }
 

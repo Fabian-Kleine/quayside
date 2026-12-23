@@ -51,6 +51,55 @@ struct ActionButton: View {
     }
 }
 
+extension View {
+    /// Liquid Glass buttons on macOS 26 and later, standard ones before.
+    @ViewBuilder func glassButtons() -> some View {
+        if #available(macOS 26, *) { buttonStyle(.glass).buttonBorderShape(.capsule) } else { self }
+    }
+}
+
+/// The buttons at the end of a row. Sharing one container lets their glass render together.
+struct RowActions<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Group {
+            if #available(macOS 26, *) {
+                GlassEffectContainer { buttons }
+            } else {
+                buttons
+            }
+        }
+        .fixedSize()
+    }
+
+    private var buttons: some View { HStack(spacing: 8) { content }.glassButtons() }
+}
+
+/// The "…" menu at the end of a row.
+struct MoreMenu<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(macOS 26, *) {
+            // The glass circle hugs its label, so the label sets the height to match the other buttons.
+            menu(iconSize: 16).menuStyle(.button).buttonBorderShape(.circle)
+        } else {
+            menu(iconSize: nil).menuStyle(.borderlessButton)
+        }
+    }
+
+    private func menu(iconSize: CGFloat?) -> some View {
+        Menu { content } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: iconSize, height: iconSize)
+                .accessibilityLabel("More actions")
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
 struct SectionHeading: View {
     let title: String
     var detail: String?
@@ -76,7 +125,7 @@ struct ProblemBanner: View {
             .textSelection(.enabled)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.yellow.opacity(0.12), in: .rect(cornerRadius: 8))
+            .background(.yellow.opacity(0.12), in: .rect(cornerRadius: 12))
             .padding(.top, 16)
     }
 }

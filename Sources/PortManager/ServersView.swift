@@ -53,8 +53,11 @@ struct ServersView: View {
                         ? "Watching ports \(Self.watchedPorts). Web servers show up here as soon as they start."
                         : "Connect your coding agents and the web servers they start will show up here. Or turn on watch mode to list any web server on ports \(Self.watchedPorts).")
                 } actions: {
-                    Button("Connect agents", action: showAgents)
-                    if !model.isWatching { Button("Turn on watch mode") { model.isWatching = true } }
+                    Group {
+                        Button("Connect agents", action: showAgents)
+                        if !model.isWatching { Button("Turn on watch mode") { model.isWatching = true } }
+                    }
+                    .glassButtons()
                 }
             }
         }
@@ -85,9 +88,6 @@ private struct ServerRowView: View {
     @Environment(\.openURL) private var openURL
     let row: ServerRow
 
-    /// The interface is in English, so dates are too.
-    private static let age = Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "en_US"))
-
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             PortNumber(port: row.id, isRunning: row.status.isRunning)
@@ -104,8 +104,10 @@ private struct ServerRowView: View {
                 }
                 if !row.server.pages.isEmpty { pages }
                 if let agent = row.server.agent {
-                    Text("Registered by \(agent), updated \(row.server.updatedAt, format: Self.age)")
+                    Text("Registered by \(agent), updated \(row.server.updatedAt, format: .relative(presentation: .named))")
                         .font(.callout).foregroundStyle(.secondary)
+                        // The interface is in English, so dates are too. Text ignores a locale set on the format.
+                        .environment(\.locale, Locale(identifier: "en_US"))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,7 +143,7 @@ private struct ServerRowView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
+        RowActions {
             if row.status.isRunning, let url = URL(string: row.server.url) {
                 Button("Open") { openURL(url) }.help(row.server.url)
             }
@@ -159,7 +161,7 @@ private struct ServerRowView: View {
             case .taken, .stopped:
                 Button("Remove") { model.remove(ports: [row.id]) }.help("Remove from this list")
             }
-            Menu {
+            MoreMenu {
                 Button("Copy address") { Pasteboard.copy(row.server.url) }
                 Button("Copy worktree path") { Pasteboard.copy(row.server.worktree) }
                 Button("Show worktree in Finder") {
@@ -169,14 +171,8 @@ private struct ServerRowView: View {
                     Divider()
                     Button("Remove from list") { model.remove(ports: [row.id]) }
                 }
-            } label: {
-                Image(systemName: "ellipsis").accessibilityLabel("More actions")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
         }
-        .fixedSize()
     }
 }
 
@@ -197,13 +193,12 @@ private struct DetectedRowView: View {
                 BranchLine(git: server.git, path: server.listener.directory ?? server.listener.executable)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 8) {
+            RowActions {
                 if let url = server.url {
                     Button("Open") { openURL(url) }.help(url.absoluteString)
                 }
                 ActionButton(title: "Kill", role: .destructive, isBusy: model.busy.contains(server.id), action: kill)
             }
-            .fixedSize()
         }
         .padding(.vertical, 14)
     }
