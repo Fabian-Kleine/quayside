@@ -39,7 +39,7 @@ public final class MCPServer {
             return reply([
                 "protocolVersion": supported.contains(requested) ? requested : supported[0],
                 "capabilities": ["tools": JSON()],
-                "serverInfo": ["name": "port-manager", "title": "Quayside", "version": "0.1.0"],
+                "serverInfo": ["name": "port-manager", "title": "Quayside", "version": "0.2.0"],
                 "instructions": Self.instructions,
             ])
         case "ping":
