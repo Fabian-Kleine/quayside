@@ -38,21 +38,38 @@ public enum ServerStatus: Hashable, Sendable {
     }
 }
 
-/// A server running out of a git checkout that nobody registered.
+/// A server nobody registered: one running out of a git checkout, or any web server found by watch mode.
 public struct DetectedServer: Identifiable, Hashable, Sendable {
     public var listener: Listener
-    public var git: GitInfo
+    public var git: GitInfo?
+    /// "https" only when watch mode has seen the server speak it.
+    public var scheme = "http"
     public var id: String { "\(listener.process.pid):\(listener.port)" }
 
-    /// `claimed` holds processes already shown under a registered server.
-    public static func find(in listeners: [Listener], claimed: Set<ProcessIdentity>) -> [DetectedServer] {
+    public var url: URL? { URL(string: "\(scheme)://localhost:\(listener.port)") }
+
+    public var name: String {
+        if let git { return git.repository }
+        guard let directory = listener.directory, directory != "/" else { return listener.name }
+        return (directory as NSString).lastPathComponent
+    }
+
+    /// `claimed` holds processes already shown under a registered server. `web` holds the servers
+    /// found by watch mode, which are listed even outside a git checkout.
+    public static func find(
+        in listeners: [Listener], claimed: Set<ProcessIdentity>, web: [Listener: String] = [:]
+    ) -> [DetectedServer] {
         listeners.compactMap { listener in
-            guard !claimed.contains(listener.process), !listener.isContainerProxy,
-                  !isInstalledApp(listener.executable),
-                  let directory = listener.directory, let git = GitInfo.read(at: directory)
-            else { return nil }
-            return DetectedServer(listener: listener, git: git)
+            guard !claimed.contains(listener.process), isCandidate(listener) else { return nil }
+            let git = listener.directory.flatMap(GitInfo.read)
+            let scheme = web[listener]
+            guard git != nil || scheme != nil else { return nil }
+            return DetectedServer(listener: listener, git: git, scheme: scheme ?? "http")
         }
+    }
+
+    static func isCandidate(_ listener: Listener) -> Bool {
+        !listener.isContainerProxy && !isInstalledApp(listener.executable)
     }
 
     private static func isInstalledApp(_ path: String) -> Bool {

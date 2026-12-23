@@ -33,6 +33,10 @@ codex mcp add port-manager -- '/Applications/Quayside.app/Contents/MacOS/portman
 
 The MCP server also tells agents to register after starting a server. If one forgets, its server still appears under "Not registered" as long as it runs from a git checkout.
 
+## Watch mode
+
+Turn on the eye button on the "Servers" page to list every web server on ports 3000–8999 under "Not registered", whether or not it runs from a git checkout. Each new process on those ports gets one small HTTP request (`OPTIONS *`, retried a few times if there is no answer), so databases and other services stay off the list. Installed apps and forwarded container ports are left out. The setting is remembered and is off by default.
+
 ## How it works
 
 - `Sources/PortKit` holds the logic, `Sources/PortManager` the SwiftUI app, `Sources/portmanager-mcp` the stdio MCP server. The app was first called Port Manager, and these internal names and the `port-manager` MCP name still say so.

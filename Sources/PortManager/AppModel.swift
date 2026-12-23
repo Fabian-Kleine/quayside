@@ -25,7 +25,17 @@ final class AppModel {
     private(set) var busy: Set<String> = []
     var errorMessage: String?
 
+    /// Watch mode: also list web servers on the usual dev ports that don't run from a git checkout.
+    var isWatching = UserDefaults.standard.bool(forKey: "watchMode") {
+        didSet {
+            guard isWatching != oldValue else { return }
+            UserDefaults.standard.set(isWatching, forKey: "watchMode")
+            Task { await refreshServers() }
+        }
+    }
+
     private let registry = Registry()
+    private let watcher = WebServerWatcher()
 
     init() {
         Task {
@@ -48,7 +58,7 @@ final class AppModel {
     // MARK: Refreshing
 
     func refreshServers() async {
-        let registry = registry
+        let registry = registry, watcher = watcher, isWatching = isWatching
         let result = await Task.detached { () -> ([ServerRow], [DetectedServer], String?) in
             let listeners = ProcessTable.listeners()
             var registered: [RegisteredServer] = []
@@ -60,7 +70,8 @@ final class AppModel {
                 if case .running(let own) = status { claimed.formUnion(own.map(\.process)) }
                 return ServerRow(server: server, git: GitInfo.read(at: server.worktree), status: status)
             }
-            return (rows, DetectedServer.find(in: listeners, claimed: claimed), problem)
+            let web = isWatching ? await watcher.webServers(in: listeners) : [:]
+            return (rows, DetectedServer.find(in: listeners, claimed: claimed, web: web), problem)
         }.value
         if servers != result.0 { servers = result.0 }
         if detected != result.1 { detected = result.1 }

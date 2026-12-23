@@ -86,6 +86,62 @@ private func listener(_ port: Int, pid: Int32 = 100, name: String = "node", in f
     }
 }
 
+@Suite struct WatchTests {
+    @Test func listsWebServersOutsideGit() {
+        let web = listener(3000, pid: 1, in: "/work/site"), database = listener(5432, pid: 2, in: "/work/data")
+        let found = DetectedServer.find(in: [web, database], claimed: [], web: [web: "https"])
+        #expect(found.map(\.name) == ["site"])
+        #expect(found.first?.url?.absoluteString == "https://localhost:3000")
+        #expect(DetectedServer.find(in: [web], claimed: [web.process], web: [web: "http"]).isEmpty)
+        #expect(DetectedServer.find(in: [web], claimed: []).isEmpty)
+    }
+
+    /// Real servers on real ports: one speaking HTTP, one that isn't a web server, one out of range.
+    @Test func recognisesHTTPInRange() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try Data("""
+            const web = () => require('http').createServer((q, r) => r.end('hi'));
+            web().listen(8941, '::1');
+            require('net').createServer(s => { s.on('error', () => {}); s.end('-ERR no\\r\\n and more text'); }).listen(8942, '127.0.0.1');
+            web().listen(9043, '127.0.0.1');
+            """.utf8).write(to: URL(fileURLWithPath: folder + "/server.js"))
+        guard let node = CommandRunner.locate("node") else { return }
+        let process = try shell("exec '\(node)' server.js", in: folder)
+        defer { process.terminate() }
+
+        func current() -> [Listener] { ProcessTable.listeners().filter { $0.directory == folder } }
+        for _ in 0..<100 where current().count < 3 { try await Task.sleep(for: .milliseconds(50)) }
+        let listeners = current()
+        try #require(listeners.count == 3)
+
+        let watcher = WebServerWatcher()
+        var found = await watcher.webServers(in: listeners)
+        for _ in 0..<60 where found.isEmpty {
+            try await Task.sleep(for: .milliseconds(50))
+            found = await watcher.webServers(in: listeners)
+        }
+        #expect(found.map { "\($0.value):\($0.key.port)" } == ["http:8941"])
+        #expect(await WebServerWatcher.scheme(onPort: 8942) == nil)
+        #expect(await watcher.webServers(in: []).isEmpty)
+    }
+
+    @Test func recognisesHTTPS() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        guard let node = CommandRunner.locate("node") else { return }
+        let process = try shell("""
+            openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 1 -subj /CN=localhost &&
+            exec '\(node)' -e "const f=require('fs');require('https').createServer({key:f.readFileSync('k.pem'),cert:f.readFileSync('c.pem')},(q,r)=>r.end()).listen(8943,'127.0.0.1')"
+            """, in: folder)
+        defer { process.terminate() }
+        for _ in 0..<200 where !ProcessTable.listeners().contains(where: { $0.port == 8943 }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(await WebServerWatcher.scheme(onPort: 8943) == "https")
+    }
+}
+
 @Suite struct RegistryTests {
     @Test func parallelWritersLoseNothing() async throws {
         let folder = try temporaryFolder()
